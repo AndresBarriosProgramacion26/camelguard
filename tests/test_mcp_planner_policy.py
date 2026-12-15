@@ -74,6 +74,7 @@ class PlannerTests(unittest.TestCase):
 
 
 class PolicyConfigTests(unittest.TestCase):
+    @unittest.skipUnless(sys.version_info >= (3, 11), "tomllib needs Python 3.11+")
     def test_toml_rule_extends_defaults(self):
         policy = load_policy_toml(
             '[[rule]]\nid="no-untrusted-attachment"\ndecision="block"\n'
