@@ -69,13 +69,19 @@ they exist; simulated runs never stand in for them.
 python -m unittest discover -s tests
 ```
 
-27 deterministic tests, no live LLM: validator rejections, tag
+38 deterministic tests, no live LLM: validator rejections, tag
 propagation, each policy rule with a paired safe control, extract
-schema failure, undeclared-tool defaults, and the poisoned/benign
-inbox pair end to end.
+schema failure, undeclared-tool defaults, planner JSON round-trip
+and rejection cases, TOML policy config (allow rules cannot weaken
+defaults), MCP stdio transport against a fake server (poisoned inbox
+blocked with zero sends across the process boundary), and the
+poisoned/benign inbox pair end to end.
 
 ## Status
 
-v0.1.0.dev0, local prototype. Stdlib only, Python 3.10+. MCP transport,
-the planner, and `_meta.ifc` label interop are next; the interpreter
-and policy core ship first because that is where the guarantee lives.
+v0.1.0.dev0, local prototype. Stdlib only, Python 3.10+ (TOML policy
+config needs 3.11+ for `tomllib`; `load_policy_dict` covers 3.10).
+MCP stdio transport (`camelguard.mcp`), JSON planner interface
+(`camelguard.planner`), and declarative policy config
+(`camelguard.policy`) are in; `_meta.ifc` label interop and a real
+planner model adapter are next.

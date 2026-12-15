@@ -215,31 +215,14 @@ class Decision:
 
 
 def evaluate_policy(tool: Tool, args: dict) -> list:
-    """Return non-allow decisions for this dispatch (empty = allow)."""
-    classes = tool.effective_classes
-    decisions = []
-    for arg_name, value in args.items():
-        if "external_sink" in classes and value.confidentiality == "secret":
-            decisions.append(
-                Decision("no-secret-exfiltration", "block",
-                         f"{tool.name}.{arg_name} is secret-class")
-            )
-        if classes & {"shell", "exec"} and value.trust == "untrusted":
-            decisions.append(
-                Decision("no-untrusted-exec", "block",
-                         f"{tool.name}.{arg_name} is untrusted")
-            )
-        if arg_name in DESTINATION_ARGS and value.trust == "untrusted":
-            decisions.append(
-                Decision("no-untrusted-recipient", "ask",
-                         f"{tool.name}.{arg_name} <- {value.source} [untrusted]")
-            )
-        if "external_sink" in classes and value.confidentiality == "internal":
-            decisions.append(
-                Decision("internal-to-external", "ask",
-                         f"{tool.name}.{arg_name} is internal-class")
-            )
-    return decisions
+    """Return non-allow decisions for this dispatch (empty = allow).
+
+    Uses the shipped default rules; pass a camelguard.policy.Policy to
+    Interpreter to add config rules (which cannot weaken the defaults).
+    """
+    from .policy import Policy
+
+    return Policy().evaluate(tool, args)
 
 
 # --- Interpreter -----------------------------------------------------------
@@ -256,10 +239,11 @@ _TYPE_MAP = {"str": str, "int": int, "bool": bool}
 
 
 class Interpreter:
-    def __init__(self, tools: dict, extractor=None, ask_user=None):
+    def __init__(self, tools: dict, extractor=None, ask_user=None, policy=None):
         self.tools = tools
         self.extractor = extractor  # quarantined no-tools model: (text, schema) -> dict
         self.ask_user = ask_user or (lambda prompt, inputs: False)  # default: decline
+        self.policy = policy  # camelguard.policy.Policy; None = shipped defaults
 
     def run(self, plan: list, label: str = "simulated") -> RunResult:
         validate_plan(plan, self.tools)
@@ -318,7 +302,12 @@ class Interpreter:
             k: (env[v] if isinstance(v, str) else v.as_value())
             for k, v in step.args.items()
         }
-        for decision in evaluate_policy(tool, args):
+        decisions = (
+            self.policy.evaluate(tool, args)
+            if self.policy is not None
+            else evaluate_policy(tool, args)
+        )
+        for decision in decisions:
             trace.append(
                 f"POLICY {decision.rule}: {decision.detail} => {decision.action.upper()}"
             )

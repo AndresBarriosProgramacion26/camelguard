@@ -19,3 +19,14 @@ versions follow semver over the public API in `camelguard/__init__.py`.
   (`python -m camelguard.demo`).
 - 27 deterministic unit tests covering the above, each policy rule
   paired with a safe control.
+- MCP stdio transport adapter (`camelguard.mcp`): newline-delimited
+  JSON-RPC, tool classification by the user, undeclared tools keep
+  the most-restrictive default.
+- JSON planner interface (`camelguard.planner`): strict step/arg
+  shapes, round-trip serialization, validation before execution;
+  planner callable receives only request + tool schemas.
+- Declarative policy config (`camelguard.policy`): TOML/dict rules
+  extend the defaults; most restrictive wins, `allow` cannot weaken
+  a default. Interpreter accepts an optional `policy=`.
+- 11 more tests (38 total), including poisoned MCP inbox blocked
+  with zero sends across the process boundary.
