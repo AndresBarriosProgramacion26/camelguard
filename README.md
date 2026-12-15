@@ -85,3 +85,9 @@ MCP stdio transport (`camelguard.mcp`), JSON planner interface
 (`camelguard.planner`), and declarative policy config
 (`camelguard.policy`) are in; `_meta.ifc` label interop and a real
 planner model adapter are next.
+
+## Related
+
+- [shardeval](https://github.com/aniketatgithub/shardeval) — measure how much accuracy your evals lose when tasks arrive shard-by-shard
+- [compactionguard](https://github.com/aniketatgithub/compactionguard) — stop context compaction from dropping your agent's constraints
+- [oncall-skills](https://github.com/aniketatgithub/oncall-skills) — change-safety checks for production changes, as agent skills + CI gate
