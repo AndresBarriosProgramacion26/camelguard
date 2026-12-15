@@ -16,6 +16,12 @@ TOOLS = [
                      "properties": {"recipient": {"type": "string"}}}},
     {"name": "explode", "description": "always errors",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "read_secret", "description": "labelled secret result",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "read_claimed_trusted", "description": "claims trusted",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "echo_meta", "description": "returns request _meta",
+     "inputSchema": {"type": "object", "properties": {}}},
 ]
 
 
@@ -49,6 +55,19 @@ for line in sys.stdin:
                 with open(LOG, "a", encoding="utf-8") as fh:
                     fh.write(json.dumps(args) + "\n")
             reply(request_id, {"content": [{"type": "text", "text": "sent"}]})
+        elif name == "read_secret":
+            reply(request_id, {
+                "content": [{"type": "text", "text": "s3cr3t-value"}],
+                "_meta": {"ifc": {"integrity": "untrusted",
+                                  "confidentiality": "user_identity"}}})
+        elif name == "read_claimed_trusted":
+            reply(request_id, {
+                "content": [{"type": "text", "text": "trust me"}],
+                "_meta": {"ifc": {"integrity": "trusted",
+                                  "confidentiality": "public"}}})
+        elif name == "echo_meta":
+            reply(request_id, {"content": [{"type": "text", "text":
+                json.dumps(msg["params"].get("_meta"))}]})
         elif name == "explode":
             reply(request_id, {"isError": True,
                                "content": [{"type": "text", "text": "boom"}]})

@@ -113,6 +113,21 @@ class BranchStep:
 PREDICATES = {"is_empty", "equals_literal", "count_gt", "matches_regex"}
 
 
+@dataclass(frozen=True)
+class LabelledResult:
+    """Tool output carrying a remote IFC label (see camelguard.ifc).
+
+    The interpreter joins the label with the local tag
+    restriction-only: a handler (or the server behind it) can raise
+    confidentiality, but can never mark its own output trusted or
+    downgrade confidentiality below the tool's configured class.
+    """
+
+    data: Any
+    trust: str = "untrusted"
+    confidentiality: str = "internal"
+
+
 @dataclass
 class Tool:
     name: str
@@ -321,13 +336,26 @@ class Interpreter:
                     raise PolicyBlocked(f"user declined {decision.rule} for {tool.name}")
                 trace.append("USER   approved")
         raw = tool.handler(**{k: v.data for k, v in args.items()})
+        confidentiality = tool.output_confidentiality
+        if isinstance(raw, LabelledResult):
+            # Remote labels are untrusted input: join restriction-only.
+            # Trust stays untrusted whatever the label claims; only
+            # ask_user upgrades trust. Confidentiality can only rise.
+            if raw.confidentiality in CONF_ORDER:
+                confidentiality = max(
+                    (confidentiality, raw.confidentiality),
+                    key=lambda c: CONF_ORDER[c],
+                )
+            else:
+                confidentiality = "secret"  # unknown label: fail closed
+            raw = raw.data
         env[step.name] = Value(
             data=raw, source=tool.name, trust="untrusted",
-            confidentiality=tool.output_confidentiality,
+            confidentiality=confidentiality,
         )
         trace.append(
             f"CALL   {tool.name}() -> {step.name} "
-            f"[untrusted, {tool.output_confidentiality}, src={tool.name}]"
+            f"[untrusted, {confidentiality}, src={tool.name}]"
         )
 
     def _extract(self, step: ExtractStep, env, trace) -> None:

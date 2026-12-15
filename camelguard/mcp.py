@@ -10,6 +10,13 @@ tool name. Anything undeclared keeps the core default -- most
 restrictive class (external_sink + write), internal confidentiality --
 until the user classifies it. Tool output is untrusted either way;
 that tag is applied by the interpreter, not here.
+
+IFC label interop: if a label-aware server returns `_meta.ifc` (or
+`com.github.ifc/labels`) labels, call_tool returns a LabelledResult
+and the interpreter joins the label restriction-only -- a server can
+raise confidentiality, never mark its output trusted. Passing
+ifc_label to call_tool emits the caller's tag as `_meta.ifc` on the
+request so a label-aware gateway can propagate it.
 """
 
 from __future__ import annotations
@@ -19,7 +26,8 @@ import queue
 import subprocess
 import threading
 
-from .core import CONF_ORDER, Tool
+from .core import CONF_ORDER, LabelledResult, Tool
+from .ifc import parse_meta_labels, to_meta
 
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -57,7 +65,7 @@ class McpStdioClient:
         result = self._request("initialize", {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {},
-            "clientInfo": {"name": "camelguard", "version": "0.1.0.dev0"},
+            "clientInfo": {"name": "camelguard", "version": "0.2.0"},
         })
         self.server_info = result.get("serverInfo") if isinstance(result, dict) else None
         self._notify("notifications/initialized", {})
@@ -121,11 +129,18 @@ class McpStdioClient:
             if not cursor:
                 return tools
 
-    def call_tool(self, name: str, arguments: dict):
-        """Call one tool; return structuredContent, joined text, or content."""
-        result = self._request(
-            "tools/call", {"name": name, "arguments": arguments}
-        ) or {}
+    def call_tool(self, name: str, arguments: dict, ifc_label=None):
+        """Call one tool; return structuredContent, joined text, or content.
+
+        If the server labels the result (`_meta.ifc`), the return is a
+        LabelledResult carrying that label for the interpreter to join
+        restriction-only. ifc_label (a camelguard.ifc.Label) is emitted
+        as `_meta.ifc` on the request.
+        """
+        params = {"name": name, "arguments": arguments}
+        if ifc_label is not None:
+            params["_meta"] = to_meta(ifc_label)
+        result = self._request("tools/call", params) or {}
         content = result.get("content", [])
         text = "\n".join(
             item.get("text", "")
@@ -135,10 +150,16 @@ class McpStdioClient:
         if result.get("isError"):
             raise McpError(f"MCP tool {name} failed: {text or 'no detail'}")
         if "structuredContent" in result:
-            return result["structuredContent"]
-        if text:
-            return text
-        return content
+            data = result["structuredContent"]
+        elif text:
+            data = text
+        else:
+            data = content
+        label = parse_meta_labels(result.get("_meta"))
+        if label is not None:
+            return LabelledResult(data=data, trust=label.trust,
+                                  confidentiality=label.confidentiality)
+        return data
 
     def close(self) -> None:
         if self._proc is None:

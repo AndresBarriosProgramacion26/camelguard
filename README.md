@@ -65,28 +65,49 @@ The demo extractor is a deterministic stand-in for the quarantined
 model. Real-model numbers will be labelled with the model name when
 they exist; simulated runs never stand in for them.
 
+## `_meta.ifc` label interop
+
+Label-aware MCP servers and gateways (the FIDES convention; the GitHub
+MCP server emits it behind `X-MCP-Features: ifc_labels`) attach
+integrity/confidentiality labels to tool results in `_meta`.
+camelguard consumes and emits that shape (`camelguard.ifc`): direct
+`_meta.ifc`, per-node `_meta.ifc.labels`, and
+`_meta["com.github.ifc/labels"]` are parsed and joined
+most-restrictive-wins into the result's tag; `call_tool(...,
+ifc_label=...)` emits the caller's tag on the request.
+
+The security rule is restriction-only: a server label is itself
+untrusted input, so it can raise confidentiality (a `user_identity`
+result becomes `secret` locally and the exfiltration policy blocks it
+even if the tool was configured `public`), but it can never mark its
+own output trusted or downgrade confidentiality below the locally
+configured class. Unknown label values fail closed.
+
 ## Tests
 
 ```bash
 python -m unittest discover -s tests
 ```
 
-38 deterministic tests, no live LLM: validator rejections, tag
+51 deterministic tests, no live LLM: validator rejections, tag
 propagation, each policy rule with a paired safe control, extract
 schema failure, undeclared-tool defaults, planner JSON round-trip
 and rejection cases, TOML policy config (allow rules cannot weaken
 defaults), MCP stdio transport against a fake server (poisoned inbox
 blocked with zero sends across the process boundary), and the
-poisoned/benign inbox pair end to end.
+poisoned/benign inbox pair end to end, and `_meta.ifc` label interop
+(parse/join/emit, restriction-only enforcement, server-labelled secret
+blocked across the process boundary).
 
 ## Status
 
-v0.1.0.dev0, local prototype. Stdlib only, Python 3.10+ (TOML policy
-config needs 3.11+ for `tomllib`; `load_policy_dict` covers 3.10).
-MCP stdio transport (`camelguard.mcp`), JSON planner interface
-(`camelguard.planner`), and declarative policy config
-(`camelguard.policy`) are in; `_meta.ifc` label interop and a real
-planner model adapter are next.
+v0.2.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
+for `tomllib`; `load_policy_dict` covers 3.10). MCP stdio transport
+(`camelguard.mcp`), JSON planner interface (`camelguard.planner`),
+declarative policy config (`camelguard.policy`), and `_meta.ifc`
+label interop (`camelguard.ifc`) are in. A real planner/extractor
+model adapter and an AgentDojo-subset run are next; no benchmark
+numbers are claimed until that run exists.
 
 ## Related
 

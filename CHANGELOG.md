@@ -3,7 +3,25 @@
 All notable changes to camelguard. Format follows Keep a Changelog;
 versions follow semver over the public API in `camelguard/__init__.py`.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-15
+
+### Added
+- `_meta.ifc` label interop (`camelguard.ifc`): parse direct,
+  per-node, and `com.github.ifc/labels` MCP result labels, join them
+  most-restrictive-wins, and emit camelguard tags in the same shape
+  on tool-call requests.
+- Restriction-only enforcement in the interpreter: a server label can
+  raise a result's confidentiality (FIDES `user_identity` becomes
+  local `secret`) but can never mark tool output trusted or downgrade
+  confidentiality below the locally configured class; unknown label
+  values fail closed. Handlers may return `LabelledResult`.
+- MCP transport returns `LabelledResult` for labelled results and
+  accepts `ifc_label=` to emit request labels.
+- 13 more tests (51 total), including a server-labelled secret
+  blocked from an external send across the process boundary with
+  zero sends, and a server "trusted" claim ignored.
+
+## [0.1.0] - 2026-12-15
 
 ### Added
 - Core interpreter: plan validation (unknown tools, unbound names,
