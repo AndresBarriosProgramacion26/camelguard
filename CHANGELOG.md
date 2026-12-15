@@ -3,6 +3,20 @@
 All notable changes to camelguard. Format follows Keep a Changelog;
 versions follow semver over the public API in `camelguard/__init__.py`.
 
+## [0.3.0] - 2026-12-15
+
+### Added
+- OpenAI-compatible planner/extractor model adapter
+  (`camelguard.model`, exported as `OpenAICompatibleAdapter` /
+  `ModelError`): stdlib only, strict-JSON responses, no tools
+  offered to either call, planner prompt contains only request +
+  tool schemas, extractor prompt only schema + untrusted text,
+  transport injectable for tests. Garbage plan output raises before
+  any tool call; extractor failure blocks the run with zero
+  downstream calls (interpreter now converts extractor exceptions
+  to a blocked result instead of crashing).
+- 8 more tests (59 total) with a fake transport.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

@@ -6,6 +6,7 @@ read; untrusted values can fill slots but can never add, remove, or
 reorder tool calls.
 """
 
+from .model import ModelError, OpenAICompatibleAdapter
 from .core import (
     AskStep,
     BindLiteral,
@@ -32,6 +33,8 @@ __all__ = [
     "ExtractStep",
     "InterpolateStep",
     "Interpreter",
+    "ModelError",
+    "OpenAICompatibleAdapter",
     "LabelledResult",
     "Literal",
     "PlanError",
@@ -42,4 +45,4 @@ __all__ = [
     "validate_plan",
 ]
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

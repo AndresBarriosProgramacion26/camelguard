@@ -362,7 +362,10 @@ class Interpreter:
         if self.extractor is None:
             raise PlanError("extract step but no quarantined extractor configured")
         source = env[step.source_name]
-        fields = self.extractor(source.data, step.schema)
+        try:
+            fields = self.extractor(source.data, step.schema)
+        except Exception as exc:  # model/transport failure: hard stop
+            raise PolicyBlocked(f"extract failed: {exc}") from exc
         # Schema failure is a hard stop: no looser retry, no downstream calls.
         if not isinstance(fields, dict):
             raise PolicyBlocked("extract schema failure: not an object")

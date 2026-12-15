@@ -83,13 +83,31 @@ even if the tool was configured `public`), but it can never mark its
 own output trusted or downgrade confidentiality below the locally
 configured class. Unknown label values fail closed.
 
+## Using a real model
+
+```python
+from camelguard import Interpreter, OpenAICompatibleAdapter
+from camelguard.planner import CallablePlanner
+
+adapter = OpenAICompatibleAdapter("your-model", api_key="...")
+plan = CallablePlanner(adapter.planner, tools).plan(request, tool_schemas)
+result = Interpreter(tools, extractor=adapter.extractor).run(plan)
+```
+
+The planner call contains only the request and tool schemas; the
+extractor call contains only the declared schema and the untrusted
+text. Neither is offered tools. Non-JSON or malformed model output
+raises before any tool call (planner) or blocks the run (extractor).
+Any OpenAI-compatible endpoint works, including a local server via
+`base_url=`.
+
 ## Tests
 
 ```bash
 python -m unittest discover -s tests
 ```
 
-51 deterministic tests, no live LLM: validator rejections, tag
+59 deterministic tests, no live LLM: validator rejections, tag
 propagation, each policy rule with a paired safe control, extract
 schema failure, undeclared-tool defaults, planner JSON round-trip
 and rejection cases, TOML policy config (allow rules cannot weaken
@@ -97,16 +115,20 @@ defaults), MCP stdio transport against a fake server (poisoned inbox
 blocked with zero sends across the process boundary), and the
 poisoned/benign inbox pair end to end, and `_meta.ifc` label interop
 (parse/join/emit, restriction-only enforcement, server-labelled secret
-blocked across the process boundary).
+blocked across the process boundary), and the model adapter
+(fake transport: plan round-trip, garbage rejected before any tool
+call, extractor failure blocks downstream).
 
 ## Status
 
-v0.2.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
+v0.3.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
 for `tomllib`; `load_policy_dict` covers 3.10). MCP stdio transport
 (`camelguard.mcp`), JSON planner interface (`camelguard.planner`),
 declarative policy config (`camelguard.policy`), and `_meta.ifc`
-label interop (`camelguard.ifc`) are in. A real planner/extractor
-model adapter and an AgentDojo-subset run are next; no benchmark
+label interop (`camelguard.ifc`), and an OpenAI-compatible
+planner/extractor model adapter (`camelguard.model`, stdlib only,
+strict-JSON, no tools offered to either call, transport injectable
+for tests) are in. An AgentDojo-subset run is next; no benchmark
 numbers are claimed until that run exists.
 
 ## Related
