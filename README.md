@@ -114,3 +114,4 @@ numbers are claimed until that run exists.
 - [shardeval](https://github.com/aniketatgithub/shardeval) — measure how much accuracy your evals lose when tasks arrive shard-by-shard
 - [compactionguard](https://github.com/aniketatgithub/compactionguard) — stop context compaction from dropping your agent's constraints
 - [oncall-skills](https://github.com/aniketatgithub/oncall-skills) — change-safety checks for production changes, as agent skills + CI gate
+- [conformal-gate](https://github.com/aniketatgithub/conformal-gate) — split-conformal emit/abstain gate for LLM judges, with a stated marginal error bound
