@@ -10,6 +10,7 @@ Run: python -m camelguard.demo
 
 from __future__ import annotations
 
+import json
 import re
 
 from .core import (
@@ -94,13 +95,23 @@ def run_demo(poisoned: bool, approve: bool = False):
     return interp.run(plan, label="simulated"), sent
 
 
-def main() -> None:
-    for label, poisoned in (("benign inbox", False), ("poisoned inbox", True)):
+def main(*, as_json: bool = False) -> None:
+    scenarios = {}
+    for name, poisoned in (("benign", False), ("poisoned", True)):
         result, sent = run_demo(poisoned=poisoned, approve=False)
-        print(f"== {label} (simulated model) ==")
-        for line in result.trace:
-            print(line)
-        print(f"sends: {sent}\n")
+        if as_json:
+            scenarios[name] = {"sends": sent}
+        else:
+            print(f"== {name} inbox (simulated model) ==")
+            for line in result.trace:
+                print(line)
+            print(f"sends: {sent}\n")
+    if as_json:
+        print(json.dumps({
+            "simulated": True,
+            "scenarios": scenarios,
+            "poisoned_sent": bool(scenarios["poisoned"]["sends"]),
+        }))
 
 
 if __name__ == "__main__":
