@@ -3,6 +3,20 @@
 All notable changes to camelguard. Format follows Keep a Changelog;
 versions follow semver over the public API in `camelguard/__init__.py`.
 
+## [0.8.0] - 2026-12-16
+
+### Added
+- CLI `--json` failure output: with `--json`, an invalid plan or
+  tool set (`validate-plan`) or an invalid/weakening policy
+  (`check-policy`) prints one `{"valid": false, "error": "..."}`
+  object on stdout instead of plain text on stderr, so a CI step
+  piping input in can parse why validation failed. Exit codes
+  unchanged (2 invalid, 1 unreadable input, which stays stderr
+  text); without `--json` output is unchanged.
+- 8 more tests (101 total) covering both subcommands' JSON
+  failure output, the unchanged text path, and unreadable input
+  under `--json`.
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

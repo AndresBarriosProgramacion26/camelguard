@@ -64,6 +64,21 @@ def _format_rule(rule, source: str) -> str:
     return f"{rule.decision:5} {rule.id} [{source}] when {', '.join(when) or 'any'}"
 
 
+def _fail(as_json: bool, message: str) -> int:
+    """Report an invalid-input failure (exit 2).
+
+    With --json the failure is one JSON object on stdout, so a CI
+    step piping input in can parse why validation failed instead
+    of scraping stderr. Without it, the message goes to stderr
+    exactly as before.
+    """
+    if as_json:
+        print(json.dumps({"valid": False, "error": message}, indent=2))
+    else:
+        print(message, file=sys.stderr)
+    return 2
+
+
 def _read_text(path: str):
     """Return (text, exit_code); exit_code is None on success.
 
@@ -101,19 +116,21 @@ def check_policy(path: str, as_json: bool = False, fmt: str = None) -> int:
         else:
             policy = load_policy_toml(text)
     except PolicyConfigError as exc:
-        print(f"invalid policy: {exc}", file=sys.stderr)
-        return 2
+        return _fail(as_json, f"invalid policy: {exc}")
 
     extra = policy.rules[len(DEFAULT_RULES):]
     weakening = find_weakening_allow_rules(extra)
     if weakening:
-        for allow_rule, default_rule in weakening:
-            print(
-                f"weakening policy: allow rule {allow_rule.id!r} overlaps "
-                f"default {default_rule.decision} rule {default_rule.id!r}; "
-                "config cannot weaken defaults",
-                file=sys.stderr,
-            )
+        messages = [
+            f"weakening policy: allow rule {allow_rule.id!r} overlaps "
+            f"default {default_rule.decision} rule {default_rule.id!r}; "
+            "config cannot weaken defaults"
+            for allow_rule, default_rule in weakening
+        ]
+        if as_json:
+            return _fail(as_json, "; ".join(messages))
+        for message in messages:
+            print(message, file=sys.stderr)
         return 2
 
     rules = [_rule_dict(r, "default") for r in DEFAULT_RULES] + [
@@ -130,7 +147,7 @@ def check_policy(path: str, as_json: bool = False, fmt: str = None) -> int:
     return 0
 
 
-def _read_json(path: str, label: str):
+def _read_json(path: str, label: str, as_json: bool = False):
     """Return (data, exit_code); exit_code is None on success."""
     text, code = _read_text(path)
     if code is not None:
@@ -138,8 +155,7 @@ def _read_json(path: str, label: str):
     try:
         return json.loads(text), None
     except json.JSONDecodeError as exc:
-        print(f"invalid {label}: invalid JSON: {exc}", file=sys.stderr)
-        return None, 2
+        return None, _fail(as_json, f"invalid {label}: invalid JSON: {exc}")
 
 
 def _tool_names(data) -> set:
@@ -192,15 +208,13 @@ def _plan_stats(steps) -> tuple:
 
 def validate_plan_file(plan_path: str, tools_path: str, as_json: bool = False) -> int:
     if plan_path == "-" and tools_path == "-":
-        print(
-            "error: plan and tools cannot both be read from stdin",
-            file=sys.stderr,
+        return _fail(
+            as_json, "error: plan and tools cannot both be read from stdin"
         )
-        return 2
-    plan_data, code = _read_json(plan_path, "plan")
+    plan_data, code = _read_json(plan_path, "plan", as_json)
     if code is not None:
         return code
-    tools_data, code = _read_json(tools_path, "tools")
+    tools_data, code = _read_json(tools_path, "tools", as_json)
     if code is not None:
         return code
     try:
@@ -210,8 +224,7 @@ def validate_plan_file(plan_path: str, tools_path: str, as_json: bool = False) -
         # this path can execute a step: no handlers exist to call.
         validate_plan(steps, {name: None for name in _tool_names(tools_data)})
     except PlanError as exc:
-        print(f"invalid plan: {exc}", file=sys.stderr)
-        return 2
+        return _fail(as_json, f"invalid plan: {exc}")
     count, tools = _plan_stats(steps)
     if as_json:
         print(json.dumps({"valid": True, "steps": count, "tools": tools}, indent=2))

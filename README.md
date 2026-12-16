@@ -129,7 +129,13 @@ calls; the plan is never executed. It prints the step count
 may be a list of names, a list of MCP-style `{"name": ...}` objects,
 `{"tools": [...]}` wrapping either, or an object mapping tool name
 to schema. `--json` prints `{"valid": true, "steps": N, "tools":
-[...]}`.
+[...]}` on success and `{"valid": false, "error": "<message>"}` on
+stdout for an invalid plan or tool set (same for `check-policy`:
+invalid or weakening policy), so a CI step piping input in can
+parse the failure instead of scraping stderr; without `--json`,
+failures stay plain text on stderr. Exit codes are unchanged
+either way, and an unreadable input file (exit 1) stays stderr
+text.
 
 Either command takes `-` for stdin instead of a file path (plan or
 tools for `validate-plan`, the config for `check-policy`, where
@@ -150,7 +156,7 @@ also provides a `camelguard` console script with the same commands.
 python -m unittest discover -s tests
 ```
 
-93 deterministic tests, no live LLM: validator rejections, tag
+101 deterministic tests, no live LLM: validator rejections, tag
 propagation, each policy rule with a paired safe control, extract
 schema failure, undeclared-tool defaults, planner JSON round-trip
 and rejection cases, TOML policy config (allow rules cannot weaken
@@ -166,7 +172,7 @@ codes).
 
 ## Status
 
-v0.7.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
+v0.8.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
 for `tomllib`; `load_policy_dict` covers 3.10). MCP stdio transport
 (`camelguard.mcp`), JSON planner interface (`camelguard.planner`),
 declarative policy config (`camelguard.policy`), and `_meta.ifc`

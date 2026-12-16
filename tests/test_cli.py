@@ -330,6 +330,83 @@ class TestStdin(unittest.TestCase):
         self.assertIn("valid policy", out)
 
 
+class TestJsonFailures(unittest.TestCase):
+    """With --json, invalid input is one JSON object on stdout."""
+
+    def run_check(self, path, as_json=True):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = check_policy(path, as_json=as_json)
+        return code, out.getvalue(), err.getvalue()
+
+    def run_validate(self, plan, tools, as_json=True):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = validate_plan_file(
+                write_config(self, plan),
+                write_config(self, tools),
+                as_json=as_json,
+            )
+        return code, out.getvalue(), err.getvalue()
+
+    def assert_json_failure(self, code, out, err, needle):
+        self.assertEqual(code, 2)
+        self.assertEqual(err, "")
+        payload = json.loads(out)
+        self.assertEqual(set(payload), {"valid", "error"})
+        self.assertFalse(payload["valid"])
+        self.assertIn(needle, payload["error"])
+
+    def test_invalid_policy_json_failure(self):
+        code, out, err = self.run_check(write_config(self, "{not json"))
+        self.assert_json_failure(code, out, err, "invalid policy: invalid JSON")
+
+    def test_weakening_policy_json_failure(self):
+        code, out, err = self.run_check(write_config(self, WEAKENING))
+        self.assert_json_failure(code, out, err, "allow-any-external")
+        self.assertIn("no-secret-exfiltration", json.loads(out)["error"])
+
+    def test_unknown_tool_json_failure(self):
+        code, out, err = self.run_validate(VALID_PLAN, ["read_inbox"])
+        self.assert_json_failure(
+            code, out, err, "invalid plan: unknown tool: send_email"
+        )
+
+    def test_malformed_plan_json_failure(self):
+        code, out, err = self.run_validate("{not json", ["read_inbox"])
+        self.assert_json_failure(code, out, err, "invalid plan: invalid JSON")
+
+    def test_bad_tools_shape_json_failure(self):
+        code, out, err = self.run_validate(VALID_PLAN, [42])
+        self.assert_json_failure(code, out, err, "invalid plan")
+
+    def test_both_stdin_json_failure(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = validate_plan_file("-", "-", as_json=True)
+        self.assert_json_failure(
+            code, out.getvalue(), err.getvalue(), "both be read from stdin"
+        )
+
+    def test_text_path_unchanged_without_json(self):
+        code, out, err = self.run_check(write_config(self, WEAKENING), as_json=False)
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("weakening policy:", err)
+        code, out, err = self.run_validate(
+            VALID_PLAN, ["read_inbox"], as_json=False
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("invalid plan: unknown tool: send_email", err)
+
+    def test_unreadable_input_stays_stderr_with_json(self):
+        code, out, err = self.run_check("/nonexistent/policy.json")
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("cannot read", err)
+
+
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
 
