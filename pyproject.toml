@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "camelguard"
-version = "0.5.0"
+version = "0.6.0"
 description = "Plan-then-execute runtime for tool-using agents: untrusted data fills slots, it never changes the plan"
 readme = "README.md"
 license = { text = "MIT" }

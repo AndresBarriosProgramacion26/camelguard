@@ -242,6 +242,54 @@ class TestValidatePlan(unittest.TestCase):
         self.assertIn("valid plan", out.getvalue())
 
 
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+
+
+class TestExamples(unittest.TestCase):
+    """The shipped examples/ files must stay valid against the parsers."""
+
+    def test_example_plan_validates(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = validate_plan_file(
+                str(EXAMPLES / "plan.json"), str(EXAMPLES / "tools.json")
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("valid plan: 8 steps", out.getvalue())
+        self.assertIn("read_inbox, send_email", out.getvalue())
+
+    def test_example_plan_exercises_every_step_type(self):
+        plan = json.loads((EXAMPLES / "plan.json").read_text(encoding="utf-8"))
+
+        def step_types(steps):
+            types = set()
+            for step in steps:
+                types.add(step["type"])
+                types |= step_types(step.get("then", []))
+                types |= step_types(step.get("else", []))
+            return types
+
+        self.assertEqual(
+            step_types(plan["steps"]),
+            {"bind", "call", "extract", "branch", "interpolate", "ask"},
+        )
+
+    def test_example_policy_validates(self):
+        # policy.json runs everywhere; policy.toml is the same config
+        # and needs tomllib (3.11+), matching the README note.
+        names = ["policy.json"]
+        if sys.version_info >= (3, 11):
+            names.append("policy.toml")
+        for name in names:
+            with self.subTest(name=name):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    code = check_policy(str(EXAMPLES / name))
+                self.assertEqual(code, 0)
+                self.assertIn("4 default + 2 config", out.getvalue())
+                self.assertIn("no-untrusted-attachment [config]", out.getvalue())
+
+
 class TestMain(unittest.TestCase):
     def test_demo_subcommand_runs_and_labels_simulated(self):
         out = io.StringIO()

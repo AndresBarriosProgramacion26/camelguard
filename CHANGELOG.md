@@ -3,6 +3,20 @@
 All notable changes to camelguard. Format follows Keep a Changelog;
 versions follow semver over the public API in `camelguard/__init__.py`.
 
+## [0.6.0] - 2026-12-16
+
+### Added
+- `examples/` directory with runnable CLI inputs: `plan.json`
+  (exercises every step type: bind/call/extract/branch/interpolate/
+  ask, so it doubles as plan-format documentation), `tools.json`
+  (MCP-style tool list), and a policy config as both `policy.toml`
+  and `policy.json` (same rules; JSON form covers Python 3.10,
+  where TOML needs 3.11+). Both
+  `validate-plan examples/plan.json --tools examples/tools.json`
+  and `check-policy examples/policy.toml` exit 0 out of the box.
+- 3 more tests (84 total) running the CLI against the shipped
+  examples so they cannot drift from the parsers.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
