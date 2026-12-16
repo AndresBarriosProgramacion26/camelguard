@@ -43,7 +43,7 @@ claim the plan is wise, the tools are safe, or extracted values are true.
 ## Demo (simulated model, labelled)
 
 ```bash
-python -m camelguard.demo
+python -m camelguard demo
 ```
 
 Same fixed plan, two inboxes. The benign inbox completes; the poisoned
@@ -101,13 +101,29 @@ raises before any tool call (planner) or blocks the run (extractor).
 Any OpenAI-compatible endpoint works, including a local server via
 `base_url=`.
 
+## CLI
+
+```bash
+python -m camelguard demo
+python -m camelguard check-policy policy.toml   # .json also accepted
+python -m camelguard check-policy policy.toml --json
+```
+
+`check-policy` validates a policy config and prints the effective
+rules (the four defaults plus your config rules). A config `allow`
+rule that overlaps a default block/ask rule is rejected as a
+weakening attempt rather than silently ignored. Exit codes: `0`
+valid, `1` policy file unreadable, `2` invalid or weakening policy
+(or bad usage) — so it drops into CI as-is. Installing the package
+also provides a `camelguard` console script with the same commands.
+
 ## Tests
 
 ```bash
 python -m unittest discover -s tests
 ```
 
-59 deterministic tests, no live LLM: validator rejections, tag
+72 deterministic tests, no live LLM: validator rejections, tag
 propagation, each policy rule with a paired safe control, extract
 schema failure, undeclared-tool defaults, planner JSON round-trip
 and rejection cases, TOML policy config (allow rules cannot weaken
@@ -115,13 +131,14 @@ defaults), MCP stdio transport against a fake server (poisoned inbox
 blocked with zero sends across the process boundary), and the
 poisoned/benign inbox pair end to end, and `_meta.ifc` label interop
 (parse/join/emit, restriction-only enforcement, server-labelled secret
-blocked across the process boundary), and the model adapter
+blocked across the process boundary), the model adapter
 (fake transport: plan round-trip, garbage rejected before any tool
-call, extractor failure blocks downstream).
+call, extractor failure blocks downstream), and the CLI
+(check-policy valid/invalid/weakening/missing-file exit codes).
 
 ## Status
 
-v0.3.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
+v0.4.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
 for `tomllib`; `load_policy_dict` covers 3.10). MCP stdio transport
 (`camelguard.mcp`), JSON planner interface (`camelguard.planner`),
 declarative policy config (`camelguard.policy`), and `_meta.ifc`

@@ -3,6 +3,20 @@
 All notable changes to camelguard. Format follows Keep a Changelog;
 versions follow semver over the public API in `camelguard/__init__.py`.
 
+## [0.4.0] - 2026-12-15
+
+### Added
+- CLI entry point (`python -m camelguard`, plus a `camelguard`
+  console script): `demo` runs the labelled simulated poisoned-inbox
+  demo; `check-policy <path>` validates a TOML/JSON policy config,
+  prints the effective rules (defaults + config, `--json` for
+  machine-readable output), and rejects config `allow` rules that
+  overlap a default block/ask rule as weakening attempts
+  (`find_weakening_allow_rules` in `camelguard.policy`). Exit codes:
+  0 valid, 1 unreadable file, 2 invalid/weakening policy or bad usage.
+- 13 more tests (72 total): check-policy valid/invalid/weakening/
+  missing-file/TOML cases and the demo subcommand.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

@@ -21,4 +21,4 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
       - name: Demo smoke test
-        run: python -m camelguard.demo
+        run: python -m camelguard demo

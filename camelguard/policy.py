@@ -145,6 +145,45 @@ def _parse_rule(raw, index: int) -> Rule:
     )
 
 
+def _rules_overlap(a: Rule, b: Rule) -> bool:
+    """True if some dispatch could match both rules.
+
+    A dimension left empty matches anything; otherwise the two rules
+    must share a value (tool class / arg) or agree (trust /
+    confidentiality) for a common match to exist.
+    """
+    if a.tool_classes and b.tool_classes and not (
+        set(a.tool_classes) & set(b.tool_classes)
+    ):
+        return False
+    if a.args and b.args and not (set(a.args) & set(b.args)):
+        return False
+    if a.trust and b.trust and a.trust != b.trust:
+        return False
+    if a.confidentiality and b.confidentiality and (
+        a.confidentiality != b.confidentiality
+    ):
+        return False
+    return True
+
+
+def find_weakening_allow_rules(extra_rules) -> list:
+    """Config `allow` rules that overlap a default block/ask rule.
+
+    Such a rule never takes effect at runtime (most restrictive wins),
+    but it records an intent to loosen a default, so `check-policy`
+    rejects it instead of silently ignoring it. Returns a list of
+    (allow_rule, default_rule) pairs.
+    """
+    return [
+        (rule, default)
+        for rule in extra_rules
+        if rule.decision == "allow"
+        for default in DEFAULT_RULES
+        if _rules_overlap(rule, default)
+    ]
+
+
 def load_policy_dict(config: dict) -> Policy:
     """Build a Policy from a parsed config dict: {"rule": [ {...}, ... ]}."""
     if not isinstance(config, dict):
