@@ -464,6 +464,17 @@ class TestMain(unittest.TestCase):
         self.assertIn("simulated", out.getvalue())
         self.assertIn("sends: []", out.getvalue())
 
+    def test_demo_json_reports_simulated_sends(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(["demo", "--json"])
+        self.assertEqual(code, 0)
+        data = json.loads(out.getvalue())
+        self.assertIs(data["simulated"], True)
+        self.assertIs(data["poisoned_sent"], False)
+        self.assertEqual(data["scenarios"]["poisoned"]["sends"], [])
+        self.assertEqual(len(data["scenarios"]["benign"]["sends"]), 1)
+
     def test_check_policy_subcommand(self):
         path = write_config(self, VALID)
         out = io.StringIO()
