@@ -3,6 +3,20 @@
 All notable changes to camelguard. Format follows Keep a Changelog;
 versions follow semver over the public API in `camelguard/__init__.py`.
 
+## [0.5.0] - 2026-12-16
+
+### Added
+- `validate-plan <plan.json> --tools <tools.json>` CLI subcommand:
+  parses and validates a plan JSON file against a tool set with zero
+  tool calls (the plan is never executed), prints step count
+  (branch arms included) and tools called, `--json` for
+  machine-readable output. Tools file may be a list of names,
+  MCP-style `{"name": ...}` objects, `{"tools": [...]}`, or a
+  name -> schema map. Exit codes match `check-policy`: 0 valid,
+  1 unreadable input file, 2 invalid plan/tools or bad usage.
+- 9 more tests (81 total): valid/invalid plan fixtures, tools-file
+  shapes, missing-file and subcommand exit codes.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

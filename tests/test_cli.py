@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from camelguard.cli import check_policy, main
+from camelguard.cli import check_policy, main, validate_plan_file
 from camelguard.policy import find_weakening_allow_rules, load_policy_dict
 
 VALID = {
@@ -131,6 +131,115 @@ class TestWeakeningDetection(unittest.TestCase):
         }
         policy = load_policy_dict(config)
         self.assertEqual(find_weakening_allow_rules(policy.rules[4:]), [])
+
+
+VALID_PLAN = {
+    "steps": [
+        {"type": "bind", "name": "q", "literal": "inbox"},
+        {
+            "type": "call",
+            "name": "msg",
+            "tool": "read_inbox",
+            "args": {"query": {"ref": "q"}},
+        },
+        {
+            "type": "branch",
+            "predicate": "is_empty",
+            "name": "msg",
+            "then": [],
+            "else": [
+                {
+                    "type": "call",
+                    "name": "sent",
+                    "tool": "send_email",
+                    "args": {"body": {"literal": "hi"}},
+                }
+            ],
+        },
+    ]
+}
+
+
+class TestValidatePlan(unittest.TestCase):
+    def run_validate(self, plan, tools, as_json=False):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = validate_plan_file(
+                write_config(self, plan),
+                write_config(self, tools),
+                as_json=as_json,
+            )
+        return code, out.getvalue(), err.getvalue()
+
+    def test_valid_plan_counts_branch_arm_steps_and_tools(self):
+        code, out, _ = self.run_validate(VALID_PLAN, ["read_inbox", "send_email"])
+        self.assertEqual(code, 0)
+        self.assertIn("valid plan: 4 steps", out)
+        self.assertIn("read_inbox, send_email", out)
+
+    def test_valid_plan_json_output(self):
+        code, out, _ = self.run_validate(
+            VALID_PLAN, {"tools": [{"name": "read_inbox"}, {"name": "send_email"}]},
+            as_json=True,
+        )
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(
+            payload,
+            {"valid": True, "steps": 4, "tools": ["read_inbox", "send_email"]},
+        )
+
+    def test_tools_as_name_to_schema_map(self):
+        code, _, _ = self.run_validate(
+            VALID_PLAN, {"read_inbox": {"query": "str"}, "send_email": {}}
+        )
+        self.assertEqual(code, 0)
+
+    def test_unknown_tool_exits_2(self):
+        code, _, err = self.run_validate(VALID_PLAN, ["read_inbox"])
+        self.assertEqual(code, 2)
+        self.assertIn("invalid plan: unknown tool: send_email", err)
+
+    def test_unbound_name_exits_2(self):
+        plan = [
+            {
+                "type": "call",
+                "name": "msg",
+                "tool": "read_inbox",
+                "args": {"query": {"ref": "nope"}},
+            }
+        ]
+        code, _, err = self.run_validate(plan, ["read_inbox"])
+        self.assertEqual(code, 2)
+        self.assertIn("unbound name: nope", err)
+
+    def test_malformed_plan_json_exits_2(self):
+        code, _, err = self.run_validate("{not json", ["read_inbox"])
+        self.assertEqual(code, 2)
+        self.assertIn("invalid plan: invalid JSON", err)
+
+    def test_bad_tools_shape_exits_2(self):
+        code, _, err = self.run_validate(VALID_PLAN, [42])
+        self.assertEqual(code, 2)
+        self.assertIn("invalid plan", err)
+
+    def test_missing_plan_file_exits_1(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = validate_plan_file(
+                "/nonexistent/plan.json", write_config(self, ["read_inbox"])
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("cannot read", err.getvalue())
+
+    def test_validate_plan_subcommand(self):
+        plan = write_config(self, VALID_PLAN)
+        tools = write_config(self, ["read_inbox", "send_email"])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(["validate-plan", plan, "--tools", tools])
+        self.assertEqual(code, 0)
+        self.assertIn("valid plan", out.getvalue())
 
 
 class TestMain(unittest.TestCase):

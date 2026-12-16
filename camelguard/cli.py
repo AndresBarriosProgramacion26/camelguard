@@ -4,12 +4,16 @@ Commands:
     demo                     run the labelled simulated poisoned-inbox demo
     check-policy <path>      validate a policy config (.toml or .json) and
                              print the effective rules (defaults + config)
+    validate-plan <plan>     validate a plan JSON file against a tool set
+        --tools <tools>      (zero tool calls; the plan is never executed)
 
 Exit codes:
-    0  success (demo ran, or policy is valid and does not weaken defaults)
-    1  the policy file could not be read
-    2  invalid policy config, or a config `allow` rule overlaps a default
-       block/ask rule (a weakening attempt), or bad command-line usage
+    0  success (demo ran, policy is valid and does not weaken defaults,
+       or plan is valid)
+    1  an input file could not be read
+    2  invalid policy config, a config `allow` rule overlaps a default
+       block/ask rule (a weakening attempt), an invalid plan or tool
+       set, or bad command-line usage
 """
 
 from __future__ import annotations
@@ -20,6 +24,8 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .core import BranchStep, CallStep, PlanError, validate_plan
+from .planner import parse_plan
 from .policy import (
     DEFAULT_RULES,
     PolicyConfigError,
@@ -101,13 +107,100 @@ def check_policy(path: str, as_json: bool = False) -> int:
     return 0
 
 
+def _read_json(path: str, label: str):
+    """Return (data, exit_code); exit_code is None on success."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"error: cannot read {path}: {exc.strerror or exc}", file=sys.stderr)
+        return None, 1
+    try:
+        return json.loads(text), None
+    except json.JSONDecodeError as exc:
+        print(f"invalid {label}: invalid JSON: {exc}", file=sys.stderr)
+        return None, 2
+
+
+def _tool_names(data) -> set:
+    """Tool names from a tools JSON file.
+
+    Accepted shapes: a list of names, a list of MCP-style
+    {"name": ...} objects, {"tools": [...]} wrapping either list,
+    or an object mapping tool name -> schema (values ignored --
+    validation only needs the names a plan may call).
+    """
+    if isinstance(data, dict) and set(data) == {"tools"}:
+        data = data["tools"]
+    if isinstance(data, dict):
+        names = set(data)
+    elif isinstance(data, list):
+        names = set()
+        for entry in data:
+            if isinstance(entry, str):
+                names.add(entry)
+            elif isinstance(entry, dict) and isinstance(entry.get("name"), str):
+                names.add(entry["name"])
+            else:
+                raise PlanError(
+                    "tools list entries must be names or {\"name\": ...} objects"
+                )
+    else:
+        raise PlanError(
+            "tools must be a list of names, {\"tools\": [...]}, "
+            "or an object mapping tool name -> schema"
+        )
+    if not all(isinstance(n, str) and n for n in names):
+        raise PlanError("tool names must be non-empty strings")
+    return names
+
+
+def _plan_stats(steps) -> tuple:
+    """(total step count including branch arms, sorted tools called)."""
+    count, tools = 0, set()
+    for step in steps:
+        count += 1
+        if isinstance(step, CallStep):
+            tools.add(step.tool)
+        elif isinstance(step, BranchStep):
+            for arm in (step.then_steps, step.else_steps):
+                arm_count, arm_tools = _plan_stats(arm)
+                count += arm_count
+                tools.update(arm_tools)
+    return count, sorted(tools)
+
+
+def validate_plan_file(plan_path: str, tools_path: str, as_json: bool = False) -> int:
+    plan_data, code = _read_json(plan_path, "plan")
+    if code is not None:
+        return code
+    tools_data, code = _read_json(tools_path, "tools")
+    if code is not None:
+        return code
+    try:
+        steps = parse_plan(plan_data)
+        # validate_plan only checks membership in the tool set, so a
+        # name -> None mapping is the whole contract here. Nothing in
+        # this path can execute a step: no handlers exist to call.
+        validate_plan(steps, {name: None for name in _tool_names(tools_data)})
+    except PlanError as exc:
+        print(f"invalid plan: {exc}", file=sys.stderr)
+        return 2
+    count, tools = _plan_stats(steps)
+    if as_json:
+        print(json.dumps({"valid": True, "steps": count, "tools": tools}, indent=2))
+    else:
+        noun = "step" if count == 1 else "steps"
+        print(f"valid plan: {count} {noun}, tools: {', '.join(tools) or '(none)'}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="camelguard",
         description=(
             "Plan-then-execute runtime for tool-using agents. "
-            "Exit codes: 0 ok, 1 unreadable policy file, "
-            "2 invalid/weakening policy or bad usage."
+            "Exit codes: 0 ok, 1 unreadable input file, "
+            "2 invalid/weakening policy, invalid plan, or bad usage."
         ),
     )
     parser.add_argument("--version", action="version", version=f"camelguard {__version__}")
@@ -119,6 +212,17 @@ def main(argv=None) -> int:
     )
     check.add_argument("path", help="policy config path (.toml, or .json on Python 3.10)")
     check.add_argument("--json", action="store_true", help="print effective rules as JSON")
+    validate = sub.add_parser(
+        "validate-plan",
+        help="validate a plan JSON file against a tool set (never executes it)",
+    )
+    validate.add_argument("plan", help="plan JSON path (list of steps or {\"steps\": [...]})")
+    validate.add_argument(
+        "--tools",
+        required=True,
+        help="tools JSON path (list of names, {\"tools\": [...]}, or name -> schema)",
+    )
+    validate.add_argument("--json", action="store_true", help="print result as JSON")
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -126,6 +230,8 @@ def main(argv=None) -> int:
 
         demo_main()
         return 0
+    if args.command == "validate-plan":
+        return validate_plan_file(args.plan, args.tools, as_json=args.json)
     return check_policy(args.path, as_json=args.json)
 
 
