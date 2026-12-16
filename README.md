@@ -108,6 +108,8 @@ python -m camelguard demo
 python -m camelguard check-policy policy.toml   # .json also accepted
 python -m camelguard check-policy policy.toml --json
 python -m camelguard validate-plan plan.json --tools tools.json
+planner ... | python -m camelguard validate-plan - --tools tools.json
+cat policy.toml | python -m camelguard check-policy - --format toml
 ```
 
 Runnable examples ship in [`examples/`](examples/): a plan that
@@ -129,6 +131,11 @@ may be a list of names, a list of MCP-style `{"name": ...}` objects,
 to schema. `--json` prints `{"valid": true, "steps": N, "tools":
 [...]}`.
 
+Either command takes `-` for stdin instead of a file path (plan or
+tools for `validate-plan`, the config for `check-policy`, where
+`--format toml|json` picks the format and JSON is the default), so
+planner output pipes straight into validation with no temp file.
+
 `check-policy` validates a policy config and prints the effective
 rules (the four defaults plus your config rules). A config `allow`
 rule that overlaps a default block/ask rule is rejected as a
@@ -143,7 +150,7 @@ also provides a `camelguard` console script with the same commands.
 python -m unittest discover -s tests
 ```
 
-84 deterministic tests, no live LLM: validator rejections, tag
+93 deterministic tests, no live LLM: validator rejections, tag
 propagation, each policy rule with a paired safe control, extract
 schema failure, undeclared-tool defaults, planner JSON round-trip
 and rejection cases, TOML policy config (allow rules cannot weaken
@@ -159,7 +166,7 @@ codes).
 
 ## Status
 
-v0.6.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
+v0.7.0. Stdlib only, Python 3.10+ (TOML policy config needs 3.11+
 for `tomllib`; `load_policy_dict` covers 3.10). MCP stdio transport
 (`camelguard.mcp`), JSON planner interface (`camelguard.planner`),
 declarative policy config (`camelguard.policy`), and `_meta.ifc`

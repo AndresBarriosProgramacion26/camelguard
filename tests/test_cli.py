@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 from pathlib import Path
 
 from camelguard.cli import check_policy, main, validate_plan_file
@@ -240,6 +241,93 @@ class TestValidatePlan(unittest.TestCase):
             code = main(["validate-plan", plan, "--tools", tools])
         self.assertEqual(code, 0)
         self.assertIn("valid plan", out.getvalue())
+
+
+class TestStdin(unittest.TestCase):
+    """'-' reads stdin so planner/policy output can be piped in."""
+
+    def run_with_stdin(self, payload, fn, *args, **kwargs):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(payload)):
+            with redirect_stdout(out), redirect_stderr(err):
+                code = fn(*args, **kwargs)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_check_policy_stdin_defaults_to_json(self):
+        code, out, _ = self.run_with_stdin(json.dumps(VALID), check_policy, "-")
+        self.assertEqual(code, 0)
+        self.assertIn("4 default + 2 config", out)
+
+    @unittest.skipIf(sys.version_info < (3, 11), "TOML needs tomllib (3.11+)")
+    def test_check_policy_stdin_toml_via_format(self):
+        toml = (
+            '[[rule]]\nid = "ask-untrusted-body"\ndecision = "ask"\n'
+            '[rule.when]\narg = "body"\ntrust = "untrusted"\n'
+        )
+        code, out, _ = self.run_with_stdin(toml, check_policy, "-", fmt="toml")
+        self.assertEqual(code, 0)
+        self.assertIn("ask-untrusted-body", out)
+
+    def test_check_policy_stdin_weakening_exits_2(self):
+        code, _, err = self.run_with_stdin(json.dumps(WEAKENING), check_policy, "-")
+        self.assertEqual(code, 2)
+        self.assertIn("allow-any-external", err)
+
+    def test_validate_plan_stdin_valid(self):
+        tools = write_config(self, ["read_inbox", "send_email"])
+        code, out, _ = self.run_with_stdin(
+            json.dumps(VALID_PLAN), validate_plan_file, "-", tools
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("valid plan: 4 steps", out)
+
+    def test_validate_plan_stdin_invalid_plan_exits_2(self):
+        tools = write_config(self, ["read_inbox"])
+        code, _, err = self.run_with_stdin(
+            json.dumps(VALID_PLAN), validate_plan_file, "-", tools
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("unknown tool: send_email", err)
+
+    def test_validate_plan_tools_from_stdin(self):
+        plan = write_config(self, VALID_PLAN)
+        code, out, _ = self.run_with_stdin(
+            json.dumps(["read_inbox", "send_email"]),
+            validate_plan_file, plan, "-",
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("valid plan", out)
+
+    def test_plan_and_tools_both_stdin_exits_2(self):
+        code, _, err = self.run_with_stdin("[]", validate_plan_file, "-", "-")
+        self.assertEqual(code, 2)
+        self.assertIn("both be read from stdin", err)
+
+    def test_stdin_read_failure_exits_1(self):
+        class BrokenStdin:
+            def read(self):
+                raise OSError("boom")
+
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdin", BrokenStdin()):
+            with redirect_stdout(out), redirect_stderr(err):
+                code = check_policy("-")
+        self.assertEqual(code, 1)
+        self.assertIn("cannot read stdin", err.getvalue())
+
+    def test_stdin_via_main_subcommands(self):
+        tools = write_config(self, ["read_inbox", "send_email"])
+        code, out, _ = self.run_with_stdin(
+            json.dumps(VALID_PLAN), main,
+            ["validate-plan", "-", "--tools", tools],
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("valid plan", out)
+        code, out, _ = self.run_with_stdin(
+            json.dumps(VALID), main, ["check-policy", "-"]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("valid policy", out)
 
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"

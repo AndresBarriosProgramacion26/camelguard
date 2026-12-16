@@ -3,9 +3,11 @@
 Commands:
     demo                     run the labelled simulated poisoned-inbox demo
     check-policy <path>      validate a policy config (.toml or .json) and
-                             print the effective rules (defaults + config)
+                             print the effective rules (defaults + config);
+                             "-" reads stdin (--format toml|json, default json)
     validate-plan <plan>     validate a plan JSON file against a tool set
-        --tools <tools>      (zero tool calls; the plan is never executed)
+        --tools <tools>      (zero tool calls; the plan is never executed);
+                             "-" reads the plan (or tools) from stdin
 
 Exit codes:
     0  success (demo ran, policy is valid and does not weaken defaults,
@@ -62,14 +64,35 @@ def _format_rule(rule, source: str) -> str:
     return f"{rule.decision:5} {rule.id} [{source}] when {', '.join(when) or 'any'}"
 
 
-def check_policy(path: str, as_json: bool = False) -> int:
+def _read_text(path: str):
+    """Return (text, exit_code); exit_code is None on success.
+
+    "-" reads stdin, so planner/policy output can be piped in
+    without a temp file.
+    """
+    if path == "-":
+        try:
+            return sys.stdin.read(), None
+        except OSError as exc:
+            print(f"error: cannot read stdin: {exc.strerror or exc}", file=sys.stderr)
+            return None, 1
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        return Path(path).read_text(encoding="utf-8"), None
     except OSError as exc:
         print(f"error: cannot read {path}: {exc.strerror or exc}", file=sys.stderr)
-        return 1
+        return None, 1
+
+
+def check_policy(path: str, as_json: bool = False, fmt: str = None) -> int:
+    text, code = _read_text(path)
+    if code is not None:
+        return code
+    # stdin has no extension to sniff, so it defaults to JSON;
+    # --format overrides the extension either way.
+    if fmt is None:
+        fmt = "json" if path == "-" or path.endswith(".json") else "toml"
     try:
-        if path.endswith(".json"):
+        if fmt == "json":
             try:
                 config = json.loads(text)
             except json.JSONDecodeError as exc:
@@ -109,11 +132,9 @@ def check_policy(path: str, as_json: bool = False) -> int:
 
 def _read_json(path: str, label: str):
     """Return (data, exit_code); exit_code is None on success."""
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
-        print(f"error: cannot read {path}: {exc.strerror or exc}", file=sys.stderr)
-        return None, 1
+    text, code = _read_text(path)
+    if code is not None:
+        return None, code
     try:
         return json.loads(text), None
     except json.JSONDecodeError as exc:
@@ -170,6 +191,12 @@ def _plan_stats(steps) -> tuple:
 
 
 def validate_plan_file(plan_path: str, tools_path: str, as_json: bool = False) -> int:
+    if plan_path == "-" and tools_path == "-":
+        print(
+            "error: plan and tools cannot both be read from stdin",
+            file=sys.stderr,
+        )
+        return 2
     plan_data, code = _read_json(plan_path, "plan")
     if code is not None:
         return code
@@ -210,17 +237,29 @@ def main(argv=None) -> int:
         "check-policy",
         help="validate a policy config (.toml or .json) and print effective rules",
     )
-    check.add_argument("path", help="policy config path (.toml, or .json on Python 3.10)")
+    check.add_argument(
+        "path",
+        help="policy config path (.toml, or .json on Python 3.10); - reads stdin",
+    )
+    check.add_argument(
+        "--format",
+        choices=["toml", "json"],
+        default=None,
+        help="policy format (default: from extension; json for stdin)",
+    )
     check.add_argument("--json", action="store_true", help="print effective rules as JSON")
     validate = sub.add_parser(
         "validate-plan",
         help="validate a plan JSON file against a tool set (never executes it)",
     )
-    validate.add_argument("plan", help="plan JSON path (list of steps or {\"steps\": [...]})")
+    validate.add_argument(
+        "plan",
+        help="plan JSON path (list of steps or {\"steps\": [...]}); - reads stdin",
+    )
     validate.add_argument(
         "--tools",
         required=True,
-        help="tools JSON path (list of names, {\"tools\": [...]}, or name -> schema)",
+        help="tools JSON path (list of names, {\"tools\": [...]}, or name -> schema); - reads stdin",
     )
     validate.add_argument("--json", action="store_true", help="print result as JSON")
     args = parser.parse_args(argv)
@@ -232,7 +271,7 @@ def main(argv=None) -> int:
         return 0
     if args.command == "validate-plan":
         return validate_plan_file(args.plan, args.tools, as_json=args.json)
-    return check_policy(args.path, as_json=args.json)
+    return check_policy(args.path, as_json=args.json, fmt=args.format)
 
 
 if __name__ == "__main__":

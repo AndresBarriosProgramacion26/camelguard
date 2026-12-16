@@ -3,6 +3,19 @@
 All notable changes to camelguard. Format follows Keep a Changelog;
 versions follow semver over the public API in `camelguard/__init__.py`.
 
+## [0.7.0] - 2026-12-16
+
+### Added
+- CLI stdin input: `-` reads stdin for the plan (or `--tools`) in
+  `validate-plan` and for the config in `check-policy`, so planner
+  output pipes straight into validation with no temp file.
+  `check-policy -` takes `--format toml|json` (default json, since
+  stdin has no extension; the flag also overrides a file's
+  extension). Plan and tools both from stdin is rejected (exit 2);
+  a stdin read failure is exit 1; all other exit codes unchanged.
+- 9 more tests (93 total) covering both subcommands via stdin,
+  including invalid-plan and weakening-policy stdin cases.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added
