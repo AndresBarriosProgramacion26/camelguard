@@ -105,12 +105,17 @@ Any OpenAI-compatible endpoint works, including a local server via
 
 ```bash
 python -m camelguard demo
+python -m camelguard demo --json
 python -m camelguard check-policy policy.toml   # .json also accepted
 python -m camelguard check-policy policy.toml --json
 python -m camelguard validate-plan plan.json --tools tools.json
 planner ... | python -m camelguard validate-plan - --tools tools.json
 cat policy.toml | python -m camelguard check-policy - --format toml
 ```
+
+`demo --json` emits one object with `simulated: true`, the recorded sends for
+each inbox under `scenarios`, and the boolean `poisoned_sent`. Without
+`--json`, the demo prints the same human-readable trace.
 
 Runnable examples ship in [`examples/`](examples/): a plan that
 exercises every step type (bind/call/extract/branch/interpolate/ask),
